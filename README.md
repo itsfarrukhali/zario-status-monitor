@@ -1,6 +1,6 @@
 # Zario availability monitor
 
-Secret-free hourly checks for the public staging API readiness and frontend login endpoints. This repository deliberately contains no database backups, customer information or application credentials. It is separate from the application repos so enabling the schedule never changes production code or triggers an application deployment.
+Secret-free hourly checks for the public staging API readiness and frontend login endpoints. The public source contains no database archives, customer records or credential values; backup-only secrets are stored in the restricted GitHub environment described below. This repo is separate from the application repos so enabling the schedule never changes production code or triggers an application deployment.
 
 Standard Linux runners in public repositories are covered by GitHub's free Actions usage. No paid resources, personal token or custom runner are configured. Availability and alert jobs use the automatically issued, repository-scoped GITHUB_TOKEN for incident issues only.
 
