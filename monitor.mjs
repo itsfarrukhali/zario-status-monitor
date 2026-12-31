@@ -25,9 +25,14 @@ export async function probe(fetcher = fetch) {
   return results;
 }
 
-export async function updateIncident({ api, repo, failed, drill = false, now = new Date().toISOString() }) {
-  const title = drill ? '[Zario drill] Alert delivery check' : '[Zario] Staging availability incident';
-  const marker = drill ? '<!-- zario-drill -->' : '<!-- zario-availability -->';
+export async function updateIncident({ api, repo, failed, drill = false, kind = 'availability', now = new Date().toISOString() }) {
+  if (!['availability', 'backup'].includes(kind)) throw new Error('Invalid incident kind');
+  const title = kind === 'backup'
+    ? drill ? '[Zario drill] Backup alert delivery check' : '[Zario] Daily backup failed'
+    : drill ? '[Zario drill] Alert delivery check' : '[Zario] Staging availability incident';
+  const marker = kind === 'backup'
+    ? drill ? '<!-- zario-backup-drill -->' : '<!-- zario-backup -->'
+    : drill ? '<!-- zario-drill -->' : '<!-- zario-availability -->';
   const issues = await api(`/repos/${repo}/issues?state=open&per_page=100`);
   const existing = issues.find(item => !item.pull_request && item.user?.login === 'github-actions[bot]' && item.title === title && item.body?.includes(marker));
   if (failed.length) {
@@ -36,7 +41,7 @@ export async function updateIncident({ api, repo, failed, drill = false, now = n
     return { action: 'incident_opened', issue: issue.number };
   }
   if (existing) {
-    await api(`/repos/${repo}/issues/${existing.number}`, { method: 'PATCH', body: { state: 'closed', state_reason: 'completed', body: `${existing.body}\n\n${drill ? 'Synthetic recovery drill delivered.' : 'Recovery verified by a successful availability check.'}\nRecovered: ${now}` } });
+    await api(`/repos/${repo}/issues/${existing.number}`, { method: 'PATCH', body: { state: 'closed', state_reason: 'completed', body: `${existing.body}\n\n${drill ? 'Synthetic recovery drill delivered.' : kind === 'backup' ? 'Recovery verified by a successful encrypted backup job.' : 'Recovery verified by a successful availability check.'}\nRecovered: ${now}` } });
     return { action: 'incident_closed', issue: existing.number };
   }
   return { action: 'healthy' };

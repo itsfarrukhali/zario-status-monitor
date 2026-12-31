@@ -1,0 +1,93 @@
+name: Daily encrypted staging backup
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: none runs the real backup; failure/recovery test alert delivery only
+        type: choice
+        options: [none, failure, recovery]
+        default: none
+permissions:
+  contents: read
+concurrency:
+  group: daily-staging-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.event_name == 'workflow_dispatch' || vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: staging-backup
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.mjs
+      - name: Controlled failure drill
+        if: inputs.drill == 'failure'
+        run: |
+          echo 'Synthetic backup failure; no database or bucket operation performed.'
+          exit 1
+      - name: Controlled recovery drill
+        if: inputs.drill == 'recovery'
+        run: echo 'Synthetic recovery; no real backup is asserted.'
+      - name: Checkout accepted maintenance source
+        if: (inputs.drill || 'none') == 'none'
+        uses: actions/checkout@v4
+        with:
+          repository: itsfarrukhali/wa-automation-server
+          ref: 93ba2936c6bee5ab69afafc85271714f518052f3
+          path: maintenance
+          persist-credentials: false
+      - name: Install locked maintenance dependencies
+        if: (inputs.drill || 'none') == 'none'
+        working-directory: maintenance
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Install checksum-verified MongoDB Database Tools
+        if: (inputs.drill || 'none') == 'none'
+        run: |
+          curl --fail --location --retry 3 https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2404-x86_64-100.20.1.tgz --output "$RUNNER_TEMP/mongodb-tools.tgz"
+          printf '%s  %s\n' '20f43dcaa37f5a4841ac5a91da685a488a5ebbd81113c018e25a6b544cc350ea' "$RUNNER_TEMP/mongodb-tools.tgz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/mongodb-tools"
+          tar -xzf "$RUNNER_TEMP/mongodb-tools.tgz" -C "$RUNNER_TEMP/mongodb-tools" --strip-components=1
+          echo "$RUNNER_TEMP/mongodb-tools/bin" >> "$GITHUB_PATH"
+      - name: Encrypt, upload, download-verify and prune expired backups
+        if: (inputs.drill || 'none') == 'none'
+        run: node backup-job.mjs
+        env:
+          BACKUP_STORAGE_APPROVED: 'true'
+          BACKUP_BUCKET_PRIVATE_CONFIRMED: 'true'
+          BACKUP_RETENTION_DAYS: '14'
+          BACKUP_SOURCE_URI: ${{ secrets.BACKUP_SOURCE_URI }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+          BACKUP_ENCRYPTION_KEY_BASE64: ${{ secrets.BACKUP_ENCRYPTION_KEY_BASE64 }}
+          BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
+          BACKUP_REGION: ${{ vars.BACKUP_REGION }}
+      # No archive artifacts, recovery credentials, service requests or deployments.
+  alert:
+    needs: backup
+    if: always() && needs.backup.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node backup-alert.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BACKUP_RESULT: ${{ needs.backup.result }}
+          DRILL: ${{ inputs.drill || 'none' }}
