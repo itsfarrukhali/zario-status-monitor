@@ -36,14 +36,17 @@ jobs:
       - name: Controlled recovery drill
         if: inputs.drill == 'recovery'
         run: echo 'Synthetic recovery; no real backup is asserted.'
-      - name: Checkout accepted maintenance source
+      - name: Download checksum-verified accepted maintenance source
         if: (inputs.drill || 'none') == 'none'
-        uses: actions/checkout@v4
-        with:
-          repository: itsfarrukhali/wa-automation-server
-          ref: 93ba2936c6bee5ab69afafc85271714f518052f3
-          path: maintenance
-          persist-credentials: false
+        run: |
+          curl --fail --location --retry 3 https://codeload.github.com/itsfarrukhali/wa-automation-server/tar.gz/93ba2936c6bee5ab69afafc85271714f518052f3 --output "$RUNNER_TEMP/maintenance.tgz"
+          printf '%s  %s\n' '90efdb3a4b3da00bff77b32f9b8445be239feb2d0bd27797aee63d37151e60bb' "$RUNNER_TEMP/maintenance.tgz" | sha256sum --check
+          mkdir -p maintenance
+          tar -xzf "$RUNNER_TEMP/maintenance.tgz" -C maintenance --strip-components=1 \
+            wa-automation-server-93ba2936c6bee5ab69afafc85271714f518052f3/package.json \
+            wa-automation-server-93ba2936c6bee5ab69afafc85271714f518052f3/package-lock.json \
+            wa-automation-server-93ba2936c6bee5ab69afafc85271714f518052f3/scripts/hosted-backup.js \
+            wa-automation-server-93ba2936c6bee5ab69afafc85271714f518052f3/src/utils/maintenance/backupVault.js
       - name: Install locked maintenance dependencies
         if: (inputs.drill || 'none') == 'none'
         working-directory: maintenance

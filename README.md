@@ -12,7 +12,7 @@ Only coarse service names/statuses are written to issues/logs. No response bodie
 
 ## Daily private staging backup
 
-`backup.yml` runs daily at 03:23 UTC when `BACKUP_ENABLED=true`, independently of Render idle state. It checks out the exact accepted maintenance commit, encrypts the staging archive before private B2 upload, downloads/verifies it and applies 14-day retention. Database archives are never GitHub artifacts. Public output omits object identifiers and checksums.
+`backup.yml` runs daily at 03:23 UTC when `BACKUP_ENABLED=true`, independently of Render idle state. It downloads the checksum-pinned archive of the accepted maintenance commit and extracts only the required maintenance files, encrypts the staging archive before private B2 upload, downloads/verifies it and applies 14-day retention. Database archives are never GitHub artifacts. Public output omits object identifiers and checksums.
 
 Only the `staging-backup` GitHub environment contains four encrypted secrets: the read-only staging source URI, restricted B2 access/secret keys and the existing archive encryption key. The environment is restricted to main. No recovery database credential, app login, WhatsApp token or production credential belongs here. The alert job has no access to that environment.
 
