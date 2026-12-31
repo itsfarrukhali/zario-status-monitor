@@ -1,0 +1,32 @@
+name: Availability monitor
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: Synthetic incident delivery test; none checks real staging
+        type: choice
+        options: [none, failure, recovery]
+        default: none
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: availability-monitor
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.event_name == 'workflow_dispatch' || vars.MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/monitor.test.mjs
+      - run: node run.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRILL: ${{ inputs.drill || 'none' }}
